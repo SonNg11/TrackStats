@@ -1497,22 +1497,29 @@
         }
       } catch {}
 
-      // Load saved imported accounts or fallback to Demo Mode
+      // Load saved imported accounts (không dùng Demo Mode nữa)
       try {
         const savedAccts = JSON.parse(localStorage.getItem(STORAGE_KEY_ACCTS) || 'null');
         if (Array.isArray(savedAccts) && savedAccts.length > 0) {
           state.accounts = savedAccts;
           state.source = 'import';
         } else {
-          state.accounts = buildDemoData();
-          state.source = 'demo';
+          state.accounts = [];
+          state.source = 'live';
         }
       } catch {
-        state.accounts = buildDemoData();
-        state.source = 'demo';
+        state.accounts = [];
+        state.source = 'live';
       }
 
-      renderAccounts();
+      // Lắng nghe dữ liệu Live từ API /api/stats (Netlify Blobs)
+      window.addEventListener('ps99-live-update', (e) => {
+        const map = e.detail || {};
+        const list = Object.values(map);
+        state.accounts = list;
+        state.source = 'live';
+        renderAccounts();
+      });
 
       // Live countdown ticker for leaderboard contests
       state.countdownTimer = setInterval(() => {
