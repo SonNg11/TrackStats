@@ -1523,5 +1523,87 @@
 
     init();
   </script>
+  <!-- Thanh Live Tracking Sync (nhập TRACKSTATS_KEY) -->
+<script>
+(function () {
+  const STORAGE_KEY = "ps99_trackstats_key";
+  const POLL_MS = 10000; // Tự động kéo dữ liệu mới mỗi 10 giây
+
+  // Tạo thanh UI nổi ở góc dưới bên phải
+  const bar = document.createElement("div");
+  bar.style.cssText = `
+    position: fixed; bottom: 16px; right: 16px; z-index: 99999;
+    background: rgba(10, 12, 16, 0.94); border: 1px solid #1e6eff;
+    border-radius: 10px; padding: 10px 12px; display: flex; gap: 8px;
+    align-items: center; color: #e2e8f0; font-family: system-ui, sans-serif;
+    font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  `;
+
+  bar.innerHTML = `
+    <span id="ts-dot" style="width:8px;height:8px;border-radius:50%;background:#64748b;display:inline-block;"></span>
+    <span id="ts-status" style="min-width:60px;">Offline</span>
+    <input id="ts-key-input" type="password" placeholder="Nhập TRACKSTATS_KEY..."
+      style="background:#111827;border:1px solid #334155;color:#fff;padding:5px 8px;border-radius:6px;width:165px;outline:none;" />
+    <button id="ts-save-btn"
+      style="background:#1e6eff;color:#fff;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;font-weight:600;">
+      Kết nối
+    </button>
+  `;
+  document.body.appendChild(bar);
+
+  const dot = document.getElementById("ts-dot");
+  const statusEl = document.getElementById("ts-status");
+  const input = document.getElementById("ts-key-input");
+  const btn = document.getElementById("ts-save-btn");
+
+  const saved = localStorage.getItem(STORAGE_KEY) || "";
+  if (saved) input.value = saved;
+
+  async function pullStats() {
+    const key = (localStorage.getItem(STORAGE_KEY) || "").trim();
+    if (!key) {
+      dot.style.background = "#64748b";
+      statusEl.textContent = "Chưa có key";
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/stats", {
+        headers: { "x-trackstats-key": key },
+      });
+
+      if (res.status === 401) {
+        dot.style.background = "#ef4444";
+        statusEl.textContent = "Sai key";
+        return;
+      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+
+      const data = await res.json();
+      if (data && data.ok) {
+        const count = Object.keys(data.accounts || {}).length;
+        dot.style.background = "#22c55e";
+        statusEl.textContent = `Live (${count} acc)`;
+
+        // Lưu dữ liệu live để đồng bộ với giao diện nếu web hỗ trợ event/hook
+        window.__PS99_LIVE_ACCOUNTS__ = data.accounts || {};
+        window.dispatchEvent(new CustomEvent("ps99-live-update", { detail: data.accounts || {} }));
+      }
+    } catch (err) {
+      dot.style.background = "#f59e0b";
+      statusEl.textContent = "Lỗi mạng";
+    }
+  }
+
+  btn.addEventListener("click", () => {
+    localStorage.setItem(STORAGE_KEY, input.value.trim());
+    statusEl.textContent = "Đang thử...";
+    pullStats();
+  });
+
+  if (saved) pullStats();
+  setInterval(pullStats, POLL_MS);
+})();
+</script>
 </body>
 </html>
