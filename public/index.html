@@ -1523,47 +1523,90 @@
 
     init();
   </script>
-  <!-- Thanh Live Tracking Sync (nhập TRACKSTATS_KEY) -->
+  <!-- Màn hình khóa & Live Tracking Sync (chính giữa màn hình) -->
 <script>
 (function () {
   const STORAGE_KEY = "ps99_trackstats_key";
-  const POLL_MS = 10000; // Tự động kéo dữ liệu mới mỗi 10 giây
+  const POLL_MS = 10000;
 
-  // Tạo thanh UI nổi ở góc dưới bên phải
-  const bar = document.createElement("div");
-  bar.style.cssText = `
-    position: fixed; bottom: 16px; right: 16px; z-index: 99999;
-    background: rgba(10, 12, 16, 0.94); border: 1px solid #1e6eff;
-    border-radius: 10px; padding: 10px 12px; display: flex; gap: 8px;
-    align-items: center; color: #e2e8f0; font-family: system-ui, sans-serif;
-    font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  // 1. Màn hình khóa full-screen (hiện giữa màn hình khi chưa có/sai key)
+  const overlay = document.createElement("div");
+  overlay.id = "ts-lock-overlay";
+  overlay.style.cssText = `
+    position: fixed; inset: 0; z-index: 999999;
+    background: #06090f;
+    display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, -apple-system, sans-serif; color: #e2e8f0;
   `;
 
-  bar.innerHTML = `
-    <span id="ts-dot" style="width:8px;height:8px;border-radius:50%;background:#64748b;display:inline-block;"></span>
-    <span id="ts-status" style="min-width:60px;">Offline</span>
-    <input id="ts-key-input" type="password" placeholder="Nhập TRACKSTATS_KEY..."
-      style="background:#111827;border:1px solid #334155;color:#fff;padding:5px 8px;border-radius:6px;width:165px;outline:none;" />
-    <button id="ts-save-btn"
-      style="background:#1e6eff;color:#fff;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;font-weight:600;">
-      Kết nối
-    </button>
+  overlay.innerHTML = `
+    <div style="
+      background: #0c1220; border: 1px solid #1e6eff;
+      border-radius: 14px; padding: 28px 32px; width: 360px; max-width: 90vw;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.65); text-align: center;
+    ">
+      <div style="font-size: 18px; font-weight: 700; margin-bottom: 6px; color: #fff;">
+        PS99 TrackStats
+      </div>
+      <div id="ts-msg" style="font-size: 13px; color: #94a3b8; margin-bottom: 18px;">
+        Nhập TRACKSTATS_KEY để xem dữ liệu Live
+      </div>
+      <input id="ts-key-input" type="password" placeholder="Nhập TRACKSTATS_KEY..."
+        style="
+          width: 100%; box-sizing: border-box;
+          background: #111827; border: 1px solid #334155; color: #fff;
+          padding: 10px 12px; border-radius: 8px; font-size: 14px;
+          outline: none; margin-bottom: 12px; text-align: center;
+        " />
+      <button id="ts-save-btn" style="
+        width: 100%; background: #1e6eff; color: #fff; border: none;
+        padding: 10px; border-radius: 8px; font-size: 14px; font-weight: 600;
+        cursor: pointer;
+      ">
+        Kết nối
+      </button>
+    </div>
   `;
-  document.body.appendChild(bar);
+  document.body.appendChild(overlay);
 
-  const dot = document.getElementById("ts-dot");
-  const statusEl = document.getElementById("ts-status");
+  // 2. Nút trạng thái nhỏ ở góc dưới bên TRÁI (tránh badge Netlify bên phải)
+  const badge = document.createElement("div");
+  badge.style.cssText = `
+    position: fixed; bottom: 16px; left: 16px; z-index: 99998;
+    background: rgba(10, 12, 16, 0.92); border: 1px solid #1e6eff;
+    border-radius: 999px; padding: 6px 12px; display: none;
+    align-items: center; gap: 8px; font-family: system-ui, sans-serif;
+    font-size: 12px; color: #e2e8f0; cursor: pointer;
+  `;
+  badge.title = "Bấm để đổi TRACKSTATS_KEY";
+  badge.innerHTML = `
+    <span id="ts-dot" style="width:8px;height:8px;border-radius:50%;background:#22c55e;"></span>
+    <span id="ts-status">Live</span>
+  `;
+  document.body.appendChild(badge);
+
+  const msgEl = document.getElementById("ts-msg");
   const input = document.getElementById("ts-key-input");
   const btn = document.getElementById("ts-save-btn");
+  const dot = document.getElementById("ts-dot");
+  const statusEl = document.getElementById("ts-status");
 
   const saved = localStorage.getItem(STORAGE_KEY) || "";
   if (saved) input.value = saved;
 
+  // Bấm vào badge góc trái để mở lại màn hình đổi key
+  badge.addEventListener("click", () => {
+    overlay.style.display = "flex";
+    badge.style.display = "none";
+    msgEl.style.color = "#94a3b8";
+    msgEl.textContent = "Đổi TRACKSTATS_KEY nếu cần";
+  });
+
   async function pullStats() {
     const key = (localStorage.getItem(STORAGE_KEY) || "").trim();
     if (!key) {
-      dot.style.background = "#64748b";
-      statusEl.textContent = "Chưa có key";
+      overlay.style.display = "flex";
+      badge.style.display = "none";
       return;
     }
 
@@ -1573,8 +1616,10 @@
       });
 
       if (res.status === 401) {
-        dot.style.background = "#ef4444";
-        statusEl.textContent = "Sai key";
+        overlay.style.display = "flex";
+        badge.style.display = "none";
+        msgEl.style.color = "#ef4444";
+        msgEl.textContent = "Sai TRACKSTATS_KEY! Vui lòng nhập lại.";
         return;
       }
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1582,23 +1627,37 @@
       const data = await res.json();
       if (data && data.ok) {
         const count = Object.keys(data.accounts || {}).length;
+        // Ẩn màn hình khóa, hiện badge Live góc trái
+        overlay.style.display = "none";
+        badge.style.display = "flex";
         dot.style.background = "#22c55e";
         statusEl.textContent = `Live (${count} acc)`;
 
-        // Lưu dữ liệu live để đồng bộ với giao diện nếu web hỗ trợ event/hook
         window.__PS99_LIVE_ACCOUNTS__ = data.accounts || {};
         window.dispatchEvent(new CustomEvent("ps99-live-update", { detail: data.accounts || {} }));
       }
     } catch (err) {
-      dot.style.background = "#f59e0b";
-      statusEl.textContent = "Lỗi mạng";
+      msgEl.style.color = "#f59e0b";
+      msgEl.textContent = "Lỗi kết nối API /api/stats";
     }
   }
 
-  btn.addEventListener("click", () => {
-    localStorage.setItem(STORAGE_KEY, input.value.trim());
-    statusEl.textContent = "Đang thử...";
+  function submitKey() {
+    const val = input.value.trim();
+    if (!val) {
+      msgEl.style.color = "#f59e0b";
+      msgEl.textContent = "Bạn chưa nhập key!";
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, val);
+    msgEl.style.color = "#60a5fa";
+    msgEl.textContent = "Đang kiểm tra key...";
     pullStats();
+  }
+
+  btn.addEventListener("click", submitKey);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitKey();
   });
 
   if (saved) pullStats();
