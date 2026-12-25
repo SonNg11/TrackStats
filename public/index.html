@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PS99 TrackStats • Live Telemetry Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgBase: '#0a0d14',
+            bgCard: '#0f1420',
+            bgCardHover: '#141b2d',
+            borderCrisp: '#1e293b',
+            accentCyan: '#22d3ee',
+            accentEmerald: '#34d399',
+            accentAmber: '#fbbf24',
+            accentPurple: '#c084fc',
+            accentBlue: '#3b82f6',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0a0d14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+    body {
+      background-color: #0a0d14;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.06), transparent 35%),
+        radial-gradient(circle at 88% 0%, rgba(192, 132, 252, 0.06), transparent 35%);
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 20, 32, 0.88);
+      border: 1px solid #1e293b;
+      backdrop-filter: blur(8px);
+    }
+    .glass-card:hover {
+      border-color: rgba(34, 211, 238, 0.35);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.12);
+    }
+    .glow-emerald {
+      box-shadow: 0 0 18px rgba(52, 211, 153, 0.12);
+    }
+    .glow-purple {
+      box-shadow: 0 0 18px rgba(192, 132, 252, 0.12);
+    }
+    .glow-blue {
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.15);
+    }
+    .badge-rb {
+      background: linear-gradient(90deg, rgba(244,114,182,0.18), rgba(192,132,252,0.18), rgba(34,211,238,0.18));
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      color: #e9d5ff;
+    }
+    .badge-shiny-rb {
+      background: linear-gradient(90deg, rgba(251,191,36,0.22), rgba(244,114,182,0.22), rgba(34,211,238,0.22));
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef08a;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.9); }
+    }
+    .dot-pulse {
+      animation: pulseDot 1.8s infinite ease-in-out;
+    }
+    .drop-active {
+      border-color: #22d3ee !important;
+      background: rgba(34, 211, 238, 0.08) !important;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <!-- Full-window Drag & Drop Overlay -->
+  <div id="globalDropOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-6">
+    <div class="w-full max-w-lg rounded-2xl border-2 border-dashed border-cyan-400 bg-slate-900/90 p-10 text-center glow-cyan">
+      <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-400">
+        <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+      </div>
+      <h3 class="text-xl font-bold text-white">Thả file telemetry.json vào đây</h3>
+      <p class="mt-2 text-sm text-slate-400">Hỗ trợ thả cùng lúc nhiều file từ <code class="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-300">oc_bridge/&lt;uid&gt;/telemetry.json</code></p>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-borderCrisp bg-bgBase/85 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+      <!-- Brand -->
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-600/20 border border-cyan-500/30 glow-cyan">
+            <svg class="h-5 w-5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-extrabold tracking-tight text-white">PS99 <span class="text-cyan-400">TrackStats</span></h1>
+              <span id="sourceBadge" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 dot-pulse"></span>
+                Demo Mode
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400">Tương thích <span class="font-mono text-slate-300">oneclick_ps99_track.lua</span> v7 • Sẵn sàng cho Netlify</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Primary Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnNumberFormat" title="Chuyển đổi định dạng số (Rút gọn / Đầy đủ)" class="inline-flex items-center gap-1.5 rounded-lg border border-borderCrisp bg-bgCard px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/50 hover:text-cyan-300">
+          <svg class="h-3.5 w-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />
+          </svg>
+          <span id="numberFormatLabel">Số: Rút gọn</span>
+        </button>
+
+        <button id="btnOpenImport" class="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/20">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Nhập JSON
+        </button>
+
+        <button id="btnOpenFirebase" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-300 transition hover:bg-blue-500/20">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+          </svg>
+          Firebase Sync
+        </button>
+
+        <button id="btnExportJson" title="Xuất file JSON đã gộp" class="inline-flex items-center gap-1.5 rounded-lg border border-borderCrisp bg-bgCard px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/40 hover:text-emerald-300">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Xuất
+        </button>
+
+        <button id="btnClearData" title="Xóa dữ liệu đã nhập" class="inline-flex items-center gap-1.5 rounded-lg border border-borderCrisp bg-bgCard px-3 py-2 text-xs font-semibold text-rose-300 transition hover:border-rose-500/50 hover:bg-rose-500/10">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          Xóa
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <!-- Top Summary KPI Cards -->
+    <section id="kpiGrid" class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <!-- Total Diamonds -->
+      <div class="glass-card rounded-2xl p-4 transition glow-cyan">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Tổng Kim Cương</span>
+          <span class="text-cyan-400">💎</span>
+        </div>
+        <div id="kpiGems" class="mt-2 font-mono text-xl font-bold text-cyan-300 sm:text-2xl">0</div>
+        <div id="kpiAccountsOnline" class="mt-1 text-[11px] text-slate-400">0/0 tài khoản online</div>
+      </div>
+
+      <!-- Total Gem/min -->
+      <div class="glass-card rounded-2xl p-4 transition glow-emerald">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Tổng Gem / Phút</span>
+          <span class="text-emerald-400">▲</span>
+        </div>
+        <div id="kpiGemPerMin" class="mt-2 font-mono text-xl font-bold text-emerald-300 sm:text-2xl">0</div>
+        <div class="mt-1 text-[11px] text-slate-400">Ước tính: <span id="kpiGemPerHour" class="font-mono text-emerald-300/90">0</span>/giờ</div>
+      </div>
+
+      <!-- Total Egg/min -->
+      <div class="glass-card rounded-2xl p-4 transition">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Tổng Trứng / Phút</span>
+          <span class="text-amber-400">🥚</span>
+        </div>
+        <div id="kpiEggPerMin" class="mt-2 font-mono text-xl font-bold text-amber-300 sm:text-2xl">0</div>
+        <div class="mt-1 text-[11px] text-slate-400">Tốc độ nở trung bình</div>
+      </div>
+
+      <!-- Total RAP -->
+      <div class="glass-card rounded-2xl p-4 transition glow-cyan">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Tổng RAP</span>
+          <span class="text-cyan-400">📊</span>
+        </div>
+        <div id="kpiRap" class="mt-2 font-mono text-xl font-bold text-white sm:text-2xl">0</div>
+        <div class="mt-1 text-[11px] text-slate-400">Huge + Titanic + Gems</div>
+      </div>
+
+      <!-- Total Huge / Titanic / Gargantuan -->
+      <div class="glass-card col-span-2 rounded-2xl p-4 transition sm:col-span-1 glow-purple">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Thú Hiếm (H / T / G)</span>
+          <span class="text-purple-400">👑</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2 font-mono text-lg font-bold sm:text-xl">
+          <span class="text-cyan-300" id="kpiHuge">0</span>
+          <span class="text-slate-600">/</span>
+          <span class="text-purple-300" id="kpiTitanic">0</span>
+          <span class="text-slate-600">/</span>
+          <span class="text-amber-300" id="kpiGargantuan">0</span>
+        </div>
+        <div class="mt-1 text-[11px] text-slate-400">Huge / Titanic / Garg</div>
+      </div>
+    </section>
+
+    <!-- Toolbar: Search, Sort, View Toggle -->
+    <section class="mb-5 flex flex-col gap-3 rounded-2xl border border-borderCrisp bg-bgCard/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+        <!-- Search -->
+        <div class="relative flex-1 sm:max-w-xs">
+          <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input id="searchInput" type="text" placeholder="Tìm theo tên tài khoản..." class="w-full rounded-xl border border-borderCrisp bg-bgBase py-2 pl-9 pr-3 text-xs text-slate-100 placeholder-slate-500 outline-none transition focus:border-cyan-500/60" />
+        </div>
+
+        <!-- Sort -->
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-400">Sắp xếp:</span>
+          <select id="sortSelect" class="rounded-xl border border-borderCrisp bg-bgBase px-3 py-2 text-xs font-medium text-slate-200 outline-none transition focus:border-cyan-500/60">
+            <option value="rap_desc">RAP cao nhất</option>
+            <option value="gems_desc">Kim cương cao nhất</option>
+            <option value="huge_desc">Số Huge nhiều nhất</option>
+            <option value="rank_desc">Rank cao nhất</option>
+            <option value="gem_rate_desc">Gem/phút cao nhất</option>
+            <option value="name_asc">Tên A → Z</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Right Controls: Firebase Status + View Switch -->
+      <div class="flex items-center justify-between gap-3 sm:justify-end">
+        <span id="lastSyncText" class="text-[11px] text-slate-500">Cập nhật: --</span>
+        <div class="inline-flex rounded-xl border border-borderCrisp bg-bgBase p-1">
+          <button id="btnViewGrid" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300">
+            Lưới
+          </button>
+          <button id="btnViewTable" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200">
+            Bảng
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Accounts Container -->
+    <section id="accountsContainer">
+      <!-- Grid View -->
+      <div id="gridView" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+
+      <!-- Table View -->
+      <div id="tableView" class="hidden overflow-x-auto rounded-2xl border border-borderCrisp bg-bgCard">
+        <table class="w-full min-w-[920px] text-left text-xs">
+          <thead class="border-b border-borderCrisp bg-slate-900/80 text-[11px] uppercase tracking-wider text-slate-400">
+            <tr>
+              <th class="px-4 py-3">Tài khoản</th>
+              <th class="px-4 py-3">Rank / RB / Zone</th>
+              <th class="px-4 py-3">Kim Cương</th>
+              <th class="px-4 py-3">Gem/p • Egg/p</th>
+              <th class="px-4 py-3">Tổng RAP</th>
+              <th class="px-4 py-3">Huge / Titanic / Garg</th>
+              <th class="px-4 py-3">Equipped</th>
+              <th class="px-4 py-3 text-right">Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-borderCrisp/70"></tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden rounded-2xl border border-dashed border-borderCrisp bg-bgCard/40 py-16 text-center">
+        <p class="text-sm font-semibold text-slate-300">Chưa có dữ liệu tài khoản nào</p>
+        <p class="mt-1 text-xs text-slate-500">Kéo thả file <code class="text-cyan-400">telemetry.json</code> vào màn hình hoặc bật chế độ Demo / Firebase Sync.</p>
+        <div class="mt-4 flex items-center justify-center gap-2">
+          <button id="btnLoadDemoEmpty" class="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25">
+            Tải dữ liệu Demo
+          </button>
+          <button id="btnImportEmpty" class="rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25">
+            Nhập file JSON
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Account Detail Drawer / Modal -->
+  <div id="detailModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6">
+    <div class="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-borderCrisp bg-bgCard shadow-2xl">
+      <!-- Modal Header -->
+      <div class="flex items-start justify-between border-b border-borderCrisp bg-slate-900/70 px-5 py-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="detailUsername" class="text-lg font-bold text-white">--</h2>
+            <span id="detailStatusBadge" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"></span>
+          </div>
+          <p id="detailMetaLine" class="mt-1 text-xs text-slate-400"></p>
+        </div>
+        <button id="btnCloseDetail" class="rounded-lg border border-borderCrisp p-1.5 text-slate-400 transition hover:border-slate-600 hover:text-white">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="flex flex-wrap items-center gap-1 border-b border-borderCrisp bg-bgBase/60 px-5 py-2.5">
+        <button data-tab="leaderboards" class="detail-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition">
+          Bảng Xếp Hạng & Sự Kiện
+        </button>
+        <button data-tab="pets" class="detail-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition">
+          Danh Sách Pet
+        </button>
+        <button data-tab="inventory" class="detail-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold transition">
+          Kho Đồ (Inventory)
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div id="detailBody" class="flex-1 overflow-y-auto p-5">
+        <!-- Tab 1: Leaderboards -->
+        <div id="tabLeaderboards" class="space-y-4"></div>
+
+        <!-- Tab 2: Pets -->
+        <div id="tabPets" class="hidden space-y-4">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap gap-1.5" id="petCategoryFilters">
+              <button data-cat="ALL" class="pet-cat-btn rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-300">Tất cả</button>
+              <button data-cat="Gargantuan" class="pet-cat-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Gargantuan</button>
+              <button data-cat="Titanic" class="pet-cat-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Titanic</button>
+              <button data-cat="Huge" class="pet-cat-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Huge</button>
+              <button data-cat="Regular" class="pet-cat-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Regular</button>
+            </div>
+            <input id="petSearchInput" type="text" placeholder="Tìm tên pet..." class="w-full rounded-lg border border-borderCrisp bg-bgBase px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500/50 sm:w-56" />
+          </div>
+          <div id="petsListContainer" class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"></div>
+        </div>
+
+        <!-- Tab 3: Inventory -->
+        <div id="tabInventory" class="hidden space-y-4">
+          <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-wrap gap-1.5" id="invSubTabs">
+              <button data-inv="items" class="inv-tab-btn rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-300">Vật phẩm</button>
+              <button data-inv="potions" class="inv-tab-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Potions</button>
+              <button data-inv="enchants" class="inv-tab-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Enchants</button>
+              <button data-inv="ultimates" class="inv-tab-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Ultimates</button>
+              <button data-inv="boards" class="inv-tab-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400">Hoverboards</button>
+            </div>
+            <input id="invSearchInput" type="text" placeholder="Tìm vật phẩm..." class="w-full rounded-lg border border-borderCrisp bg-bgBase px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-cyan-500/50 sm:w-56" />
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-borderCrisp bg-bgBase/60">
+            <table class="w-full min-w-[540px] text-left text-xs">
+              <thead class="border-b border-borderCrisp bg-slate-900/70 text-[11px] uppercase text-slate-400">
+                <tr>
+                  <th class="px-3.5 py-2.5">Tên vật phẩm</th>
+                  <th class="px-3.5 py-2.5">Phân loại</th>
+                  <th class="px-3.5 py-2.5 text-center">Tier</th>
+                  <th class="px-3.5 py-2.5 text-right">Số lượng</th>
+                  <th class="px-3.5 py-2.5 text-right">RAP / cái</th>
+                  <th class="px-3.5 py-2.5 text-right">Tổng RAP</th>
+                </tr>
+              </thead>
+              <tbody id="invTableBody" class="divide-y divide-borderCrisp/60"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import JSON Modal -->
+  <div id="importModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-xl rounded-2xl border border-borderCrisp bg-bgCard p-5 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Nhập dữ liệu Telemetry JSON</h3>
+        <button id="btnCloseImport" class="rounded-lg border border-borderCrisp p-1 text-slate-400 hover:text-white">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- File Picker Drop Zone -->
+      <label for="fileInput" id="modalDropZone" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-borderCrisp bg-bgBase/70 p-6 text-center transition hover:border-cyan-500/50">
+        <svg class="mb-2 h-8 w-8 text-cyan-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+        <span class="text-xs font-semibold text-slate-200">Chọn một hoặc nhiều file <code class="text-cyan-300">telemetry.json</code></span>
+        <span class="mt-1 text-[11px] text-slate-500">Hỗ trợ object đơn lẻ, mảng tài khoản hoặc object key-value theo UID</span>
+        <input id="fileInput" type="file" accept=".json,application/json" multiple class="hidden" />
+      </label>
+
+      <!-- Paste Raw JSON -->
+      <div class="mt-4">
+        <label class="mb-1.5 block text-xs font-medium text-slate-300">Hoặc dán nội dung JSON trực tiếp:</label>
+        <textarea id="rawJsonTextarea" rows="6" placeholder='{"username":"Account_01","gems":1250000000,"rap":4500000000,...}' class="w-full rounded-xl border border-borderCrisp bg-bgBase p-3 font-mono text-[11px] text-slate-200 placeholder-slate-600 outline-none focus:border-cyan-500/60"></textarea>
+      </div>
+
+      <div class="mt-4 flex items-center justify-end gap-2">
+        <button id="btnPasteDemo" class="rounded-lg border border-borderCrisp bg-bgBase px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white">Dùng lại Demo</button>
+        <button id="btnSubmitRawJson" class="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-cyan-400">Nạp JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Realtime DB Sync Modal -->
+  <div id="firebaseModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl border border-borderCrisp bg-bgCard p-5 shadow-2xl">
+      <div class="mb-4 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/15 text-blue-400">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+          </div>
+          <h3 class="text-base font-bold text-white">Đồng bộ Firebase Realtime Database</h3>
+        </div>
+        <button id="btnCloseFirebase" class="rounded-lg border border-borderCrisp p-1 text-slate-400 hover:text-white">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3.5 text-xs">
+        <div>
+          <label class="mb-1 block font-medium text-slate-300">Firebase Database URL</label>
+          <input id="fbUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full rounded-xl border border-borderCrisp bg-bgBase px-3 py-2 font-mono text-xs text-slate-100 placeholder-slate-600 outline-none focus:border-blue-500/60" />
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">Đường dẫn (Path)</label>
+            <input id="fbPathInput" type="text" placeholder="/ps99_stats" value="/ps99_stats" class="w-full rounded-xl border border-borderCrisp bg-bgBase px-3 py-2 font-mono text-xs text-slate-100 outline-none focus:border-blue-500/60" />
+          </div>
+          <div>
+            <label class="mb-1 block font-medium text-slate-300">Chu kỳ tự động làm mới</label>
+            <select id="fbIntervalSelect" class="w-full rounded-xl border border-borderCrisp bg-bgBase px-3 py-2 text-xs text-slate-100 outline-none focus:border-blue-500/60">
+              <option value="0">Tắt tự động</option>
+              <option value="15">Mỗi 15 giây</option>
+              <option value="30" selected>Mỗi 30 giây</option>
+              <option value="60">Mỗi 60 giây</option>
+            </select>
+          </div>
+        </div>
+        <div class="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-[11px] leading-relaxed text-slate-300">
+          Dashboard sẽ gọi <code class="text-blue-300">GET &lt;URL&gt;&lt;path&gt;.json</code> và hỗ trợ cả 3 cấu trúc: object theo UID (<code class="text-slate-200">{"12345": {...}}</code>), mảng tài khoản, hoặc 1 object đơn lẻ.
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <button id="btnDisconnectFirebase" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20">Ngắt kết nối</button>
+        <div class="flex items-center gap-2">
+          <button id="btnSyncNowFirebase" class="rounded-lg border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/25">Lưu & Đồng bộ ngay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    // ==================== STATE & CONSTANTS ====================
+    const STORAGE_KEY_FB = 'ps99_trackstats_firebase_cfg_v1';
+    const STORAGE_KEY_ACCTS = 'ps99_trackstats_accounts_v1';
+    const ONLINE_THRESHOLD_SEC = 180; // 3 phút kể từ ts
+
+    let state = {
+      accounts: [],
+      source: 'demo', // 'demo' | 'import' | 'firebase'
+      shortNumbers: true,
+      viewMode: 'grid', // 'grid' | 'table'
+      searchQuery: '',
+      sortBy: 'rap_desc',
+      selectedUsername: null,
+      activeDetailTab: 'leaderboards',
+      petCategory: 'ALL',
+      petSearch: '',
+      invSubTab: 'items',
+      invSearch: '',
+      fbConfig: { url: '', path: '/ps99_stats', interval: 30 },
+      fbTimer: null,
+      countdownTimer: null,
+      lastSyncTs: 0,
+    };
+
+    // ==================== DEMO DATA (Matching oneclick_ps99_track.lua v7) ====================
+    function buildDemoData() {
+      const now = Math.floor(Date.now() / 1000);
+      return [
+        {
+          game_key: 'ps99',
+          game_id: 3317771874,
+          place_id: 8737899170,
+          username: 'VortexFarm_01',
+          rank: 33,
+          zone_num: 249,
+          zone_name: 'Kawaii Alley',
+          rebirth: 9,
+          gems: 14850000000,
+          gem_per_min: 185000,
+          egg_per_min: 1420,
+          rap: 112400000000,
+          huge: 84,
+          titanic: 4,
+          gargantuan: 1,
+          huge_rap: 14200000000,
+          titanic_rap: 72500000000,
+          huge_breakdown: { nor: 38, gold: 18, rb: 16, shiny: 6, gold_shiny: 3, shiny_rb: 3 },
+          titanic_breakdown: { nor: 2, gold: 1, rb: 1, shiny: 0, gold_shiny: 0, shiny_rb: 0 },
+          equipped: 99,
+          max_equipped: 99,
+          pets: [
+            { id: 'Gargantuan Santa Dragon', name: 'Gargantuan Santa Dragon', category: 'Gargantuan', pt: 0, sh: false, count: 1, rap: 48000000000, total_rap: 48000000000 },
+            { id: 'Titanic Hubert', name: 'Titanic Hubert', category: 'Titanic', pt: 2, sh: false, count: 1, rap: 14500000000, total_rap: 14500000000 },
+            { id: 'Titanic Jelly Dragon', name: 'Titanic Jelly Dragon', category: 'Titanic', pt: 1, sh: false, count: 1, rap: 11800000000, total_rap: 11800000000 },
+            { id: 'Huge Happy Computer', name: 'Huge Happy Computer', category: 'Huge', pt: 2, sh: true, count: 2, rap: 1150000000, total_rap: 2300000000 },
+            { id: 'Huge Bison', name: 'Huge Bison', category: 'Huge', pt: 1, sh: false, count: 12, rap: 98000000, total_rap: 1176000000 },
+            { id: 'Huge Active Axolotl', name: 'Huge Active Axolotl', category: 'Huge', pt: 0, sh: false, count: 24, rap: 41000000, total_rap: 984000000 },
+            { id: 'Rainbow Shiny Prison Cat', name: 'Rainbow Shiny Prison Cat', category: 'Regular', pt: 2, sh: true, count: 85, rap: 120000, total_rap: 10200000 }
+          ],
+          inventory: {
+            items: [
+              { id: 'Exclusive Egg 39', cls: 'Egg', name: 'Exclusive Egg 39', tn: 0, count: 22, rap: 54000000, total_rap: 1188000000 },
+              { id: 'Gift Bag', cls: 'Lootbox', name: 'Large Gift Bag', tn: 0, count: 480, rap: 14500, total_rap: 6960000 },
+              { id: 'Royalty Charm', cls: 'Charm', name: 'Royalty Charm', tn: 0, count: 92, rap: 680000, total_rap: 62560000 }
+            ],
+            potions: [
+              { id: 'Diamonds', cls: 'Potion', name: 'Diamonds IX', tn: 9, count: 145, rap: 85000, total_rap: 12325000 },
+              { id: 'Treasure Hunter', cls: 'Potion', name: 'Treasure Hunter X', tn: 10, count: 38, rap: 420000, total_rap: 15960000 }
+            ],
+            enchants: [
+              { id: 'Chest Mimic', cls: 'Enchant', name: 'Chest Mimic', tn: 0, count: 2, rap: 2650000000, total_rap: 5300000000 },
+              { id: 'Diamond Gift Hunter', cls: 'Enchant', name: 'Diamond Gift Hunter', tn: 0, count: 1, rap: 1400000000, total_rap: 1400000000 }
+            ],
+            ultimates: [
+              { id: 'Chest Spell', cls: 'Ultimate', name: 'Chest Spell', tn: 0, count: 1, rap: 185000000, total_rap: 185000000 }
+            ],
+            boards: [
+              { id: 'Titanic Hoverboard', cls: 'Hoverboard', name: 'Starfall Hoverboard', tn: 0, count: 1, rap: 35000000, total_rap: 35000000 }
+            ]
+          },
+          leaderboards: {
+            RNGEvent_P2: { score: 894200, rank: 142, est_rank: 138, ts: now - 25 },
+            MysteryStoreSales: { score: 12450, rank: 412, est_rank: 405, ts: now - 40 },
+            RAP: { score: 112400000000, rank: 1890, est_rank: 0, ts: now - 40 }
+          },
+          leaderboard_contests: {
+            RNGEvent_P2: {
+              end_ts: now + 86400 * 2 + 14520,
+              select_groups: [1, 10, 50, 500],
+              rewards: [
+                { id: 'Titanic Dice Dragon', sh: false, pt: 2 },
+                { id: 'Huge Lucky Dice', sh: true, pt: 1 }
+              ]
+            },
+            MysteryStoreSales: {
+              end_ts: now + 43200,
+              select_groups: [10, 100, 1000],
+              rewards: [{ id: 'Huge Mystery Cat', sh: false, pt: 0 }]
+            }
+          },
+          leaderboards_ts: now - 25,
+          ts: now - 18
+        },
+        {
+          game_key: 'ps99',
+          game_id: 3317771874,
+          place_id: 8737899170,
+          username: 'CyberAlt_RNG02',
+          rank: 28,
+          zone_num: 249,
+          zone_name: 'Kawaii Alley',
+          rebirth: 9,
+          gems: 4290000000,
+          gem_per_min: 112000,
+          egg_per_min: 1180,
+          rap: 18650000000,
+          huge: 49,
+          titanic: 1,
+          gargantuan: 0,
+          huge_rap: 6150000000,
+          titanic_rap: 8200000000,
+          huge_breakdown: { nor: 30, gold: 9, rb: 7, shiny: 2, gold_shiny: 1, shiny_rb: 0 },
+          titanic_breakdown: { nor: 1, gold: 0, rb: 0, shiny: 0, gold_shiny: 0, shiny_rb: 0 },
+          equipped: 95,
+          max_equipped: 99,
+          pets: [
+            { id: 'Titanic Cat', name: 'Titanic Cat', category: 'Titanic', pt: 0, sh: false, count: 1, rap: 8200000000, total_rap: 8200000000 },
+            { id: 'Huge Pixel Corgi', name: 'Huge Pixel Corgi', category: 'Huge', pt: 2, sh: false, count: 4, rap: 215000000, total_rap: 860000000 },
+            { id: 'Huge Hell Rock', name: 'Huge Hell Rock', category: 'Huge', pt: 0, sh: false, count: 30, rap: 39000000, total_rap: 1170000000 }
+          ],
+          inventory: {
+            items: [
+              { id: 'Mega Lucky Dice II', cls: 'Consumable', name: 'Mega Lucky Dice II', tn: 0, count: 64, rap: 1200000, total_rap: 76800000 },
+              { id: 'Mini Chest', cls: 'Lootbox', name: 'Mini Chest', tn: 0, count: 310, rap: 34000, total_rap: 10540000 }
+            ],
+            potions: [
+              { id: 'Lucky Eggs', cls: 'Potion', name: 'Lucky Eggs VIII', tn: 8, count: 95, rap: 18000, total_rap: 1710000 }
+            ],
+            enchants: [
+              { id: 'Super Magnet', cls: 'Enchant', name: 'Super Magnet', tn: 0, count: 1, rap: 1150000000, total_rap: 1150000000 }
+            ],
+            ultimates: [],
+            boards: []
+          },
+          leaderboards: {
+            RNGEvent_P2: { score: 542100, rank: 894, est_rank: 860, ts: now - 35 },
+            RAP: { score: 18650000000, rank: 14200, est_rank: 0, ts: now - 35 }
+          },
+          leaderboard_contests: {
+            RNGEvent_P2: {
+              end_ts: now + 86400 * 2 + 14520,
+              rewards: [{ id: 'Huge Lucky Dice', sh: false, pt: 0 }]
+            }
+          },
+          leaderboards_ts: now - 35,
+          ts: now - 42
+        },
+        {
+          game_key: 'ps99',
+          game_id: 3317771874,
+          place_id: 8737899170,
+          username: 'NightGrind_VN',
+          rank: 24,
+          zone_num: 224,
+          zone_name: 'Prison HQ',
+          rebirth: 8,
+          gems: 980000000,
+          gem_per_min: 0,
+          egg_per_min: 0,
+          rap: 3420000000,
+          huge: 22,
+          titanic: 0,
+          gargantuan: 0,
+          huge_rap: 2150000000,
+          titanic_rap: 0,
+          huge_breakdown: { nor: 16, gold: 4, rb: 1, shiny: 1, gold_shiny: 0, shiny_rb: 0 },
+          titanic_breakdown: { nor: 0, gold: 0, rb: 0, shiny: 0, gold_shiny: 0, shiny_rb: 0 },
+          equipped: 84,
+          max_equipped: 88,
+          pets: [
+            { id: 'Huge Wizard Westie', name: 'Huge Wizard Westie', category: 'Huge', pt: 0, sh: false, count: 16, rap: 42000000, total_rap: 672000000 },
+            { id: 'Huge Goblin', name: 'Huge Goblin', category: 'Huge', pt: 1, sh: false, count: 4, rap: 78000000, total_rap: 312000000 }
+          ],
+          inventory: {
+            items: [
+              { id: 'Key', cls: 'Misc', name: 'Crystal Key', tn: 0, count: 185, rap: 18000, total_rap: 3330000 }
+            ],
+            potions: [],
+            enchants: [],
+            ultimates: [],
+            boards: []
+          },
+          leaderboards: {
+            RNGEvent_P2: { score: 112400, rank: 0, est_rank: 4520, ts: now - 490 }
+          },
+          leaderboard_contests: {},
+          leaderboards_ts: now - 490,
+          ts: now - 490 // Ngoại tuyến / Cũ (> 3 phút)
+        }
+      ];
+    }
+
+    // ==================== FORMATTING HELPERS ====================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtNum(val) {
+      const n = Number(val) || 0;
+      if (!state.shortNumbers) {
+        return Math.round(n).toLocaleString('en-US');
+      }
+      const abs = Math.abs(n);
+      const sign = n < 0 ? '-' : '';
+      if (abs >= 1e12) return sign + (abs / 1e12).toFixed(2).replace(/\.?0+$/, '') + 'T';
+      if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+      if (abs >= 1e6) return sign + (abs / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+      if (abs >= 1e3) return sign + (abs / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+      return sign + Math.round(abs).toString();
+    }
+
+    function fmtFull(val) {
+      return Math.round(Number(val) || 0).toLocaleString('en-US');
+    }
+
+    function isOnline(ts) {
+      if (!ts) return false;
+      const nowSec = Math.floor(Date.now() / 1000);
+      return (nowSec - Number(ts)) <= ONLINE_THRESHOLD_SEC;
+    }
+
+    function timeAgo(ts) {
+      if (!ts) return 'Không rõ';
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(ts));
+      if (diff < 60) return `${diff} giây trước`;
+      if (diff < 3600) return `${Math.floor(diff / 60)} phút trước`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)} giờ trước`;
+      return `${Math.floor(diff / 86400)} ngày trước`;
+    }
+
+    function fmtCountdown(endTs) {
+      const now = Math.floor(Date.now() / 1000);
+      const diff = Number(endTs) - now;
+      if (!endTs || endTs <= 0) return 'Không giới hạn';
+      if (diff <= 0) return 'Đã kết thúc';
+      const d = Math.floor(diff / 86400);
+      const h = Math.floor((diff % 86400) / 3600);
+      const m = Math.floor((diff % 3600) / 60);
+      const s = diff % 60;
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200',
+        error: 'border-rose-500/40 bg-rose-950/90 text-rose-200',
+        info: 'border-cyan-500/40 bg-slate-900/95 text-cyan-200',
+      };
+      const el = document.createElement('div');
+      el.className = `flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-xl backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(msg)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 220);
+      }, 3200);
+    }
+
+    // ==================== DATA NORMALIZATION ====================
+    function normalizeAccounts(parsed) {
+      const out = [];
+      const pushIfValid = (obj) => {
+        if (obj && typeof obj === 'object' && obj.username) {
+          out.push(obj);
+        }
+      };
+
+      if (Array.isArray(parsed)) {
+        parsed.forEach(pushIfValid);
+      } else if (parsed && typeof parsed === 'object') {
+        if (parsed.username) {
+          pushIfValid(parsed);
+        } else {
+          Object.values(parsed).forEach(pushIfValid);
+        }
+      }
+      return out;
+    }
+
+    function mergeAccounts(incoming) {
+      const map = new Map();
+      state.accounts.forEach((a) => map.set(a.username.toLowerCase(), a));
+      incoming.forEach((a) => map.set(a.username.toLowerCase(), a));
+      state.accounts = Array.from(map.values());
+    }
+
+    function renderBreakdownBadges(bd, labelPrefix) {
+      if (!bd || typeof bd !== 'object') return '';
+      const defs = [
+        { key: 'nor', label: 'N', cls: 'border-slate-600/50 bg-slate-800/70 text-slate-300' },
+        { key: 'gold', label: 'G', cls: 'border-amber-500/40 bg-amber-500/15 text-amber-300' },
+        { key: 'rb', label: 'RB', cls: 'badge-rb' },
+        { key: 'shiny', label: 'SH', cls: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200' },
+        { key: 'gold_shiny', label: 'GSH', cls: 'border-amber-400/60 bg-amber-500/20 text-amber-200' },
+        { key: 'shiny_rb', label: 'SRB', cls: 'badge-shiny-rb' },
+      ];
+      const badges = defs
+        .filter((d) => Number(bd[d.key]) > 0)
+        .map((d) => `<span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold border ${d.cls}">${d.label}:${bd[d.key]}</span>`);
+      if (badges.length === 0) return '';
+      return `
+        <div class="flex flex-wrap items-center gap-1">
+          <span class="text-[10px] font-medium text-slate-500">${labelPrefix}:</span>
+          ${badges.join('')}
+        </div>
+      `;
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function updateSourceBadge() {
+      const badge = document.getElementById('sourceBadge');
+      if (state.source === 'firebase') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-blue-500/40 bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-blue-300';
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-blue-400 dot-pulse"></span> Firebase Live`;
+      } else if (state.source === 'import') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-300';
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span> JSON Imported`;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300';
+        badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-400 dot-pulse"></span> Demo Mode`;
+      }
+    }
+
+    function renderKPIs() {
+      let totalGems = 0, totalGemMin = 0, totalEggMin = 0, totalRap = 0;
+      let totalHuge = 0, totalTitanic = 0, totalGarg = 0, onlineCnt = 0;
+
+      state.accounts.forEach((a) => {
+        totalGems += Number(a.gems) || 0;
+        totalGemMin += Number(a.gem_per_min) || 0;
+        totalEggMin += Number(a.egg_per_min) || 0;
+        totalRap += Number(a.rap) || 0;
+        totalHuge += Number(a.huge) || 0;
+        totalTitanic += Number(a.titanic) || 0;
+        totalGarg += Number(a.gargantuan) || 0;
+        if (isOnline(a.ts)) onlineCnt++;
+      });
+
+      document.getElementById('kpiGems').textContent = fmtNum(totalGems);
+      document.getElementById('kpiAccountsOnline').textContent = `${onlineCnt}/${state.accounts.length} tài khoản online`;
+      document.getElementById('kpiGemPerMin').textContent = fmtNum(totalGemMin);
+      document.getElementById('kpiGemPerHour').textContent = fmtNum(totalGemMin * 60);
+      document.getElementById('kpiEggPerMin').textContent = fmtNum(totalEggMin);
+      document.getElementById('kpiRap').textContent = fmtNum(totalRap);
+      document.getElementById('kpiHuge').textContent = fmtFull(totalHuge);
+      document.getElementById('kpiTitanic').textContent = fmtFull(totalTitanic);
+      document.getElementById('kpiGargantuan').textContent = fmtFull(totalGarg);
+    }
+
+    function getFilteredSortedAccounts() {
+      const q = state.searchQuery.trim().toLowerCase();
+      let list = state.accounts.filter((a) => !q || String(a.username).toLowerCase().includes(q));
+      list.sort((a, b) => {
+        switch (state.sortBy) {
+          case 'gems_desc': return (Number(b.gems) || 0) - (Number(a.gems) || 0);
+          case 'huge_desc': return (Number(b.huge) || 0) - (Number(a.huge) || 0);
+          case 'rank_desc': return (Number(b.rank) || 0) - (Number(a.rank) || 0);
+          case 'gem_rate_desc': return (Number(b.gem_per_min) || 0) - (Number(a.gem_per_min) || 0);
+          case 'name_asc': return String(a.username).localeCompare(String(b.username));
+          case 'rap_desc':
+          default: return (Number(b.rap) || 0) - (Number(a.rap) || 0);
+        }
+      });
+      return list;
+    }
+
+    function renderAccounts() {
+      updateSourceBadge();
+      renderKPIs();
+
+      const list = getFilteredSortedAccounts();
+      const gridEl = document.getElementById('gridView');
+      const tableEl = document.getElementById('tableView');
+      const tableBody = document.getElementById('tableBody');
+      const emptyEl = document.getElementById('emptyState');
+
+      if (state.accounts.length === 0) {
+        gridEl.classList.add('hidden');
+        tableEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      if (state.viewMode === 'grid') {
+        gridEl.classList.remove('hidden');
+        tableEl.classList.add('hidden');
+      } else {
+        gridEl.classList.add('hidden');
+        tableEl.classList.remove('hidden');
+      }
+
+      // Render Grid Cards
+      gridEl.innerHTML = list.map((a) => {
+        const online = isOnline(a.ts);
+        const statusCls = online
+          ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+          : 'border-slate-600/50 bg-slate-800/80 text-slate-400';
+        const statusDot = online ? 'bg-emerald-400 dot-pulse' : 'bg-slate-500';
+        const lbCount = a.leaderboards ? Object.keys(a.leaderboards).length : 0;
+
+        return `
+          <div data-user="${escapeHtml(a.username)}" class="account-card glass-card group cursor-pointer rounded-2xl p-4 transition duration-200 hover:-translate-y-0.5 hover:bg-bgCardHover">
+            <!-- Header -->
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h3 class="truncate text-base font-bold text-white group-hover:text-cyan-300 transition">${escapeHtml(a.username)}</h3>
+                </div>
+                <p class="mt-0.5 text-[11px] text-slate-400">
+                  Rank <span class="font-semibold text-slate-200">${a.rank || 0}</span> •
+                  RB <span class="font-semibold text-slate-200">${a.rebirth || 0}</span> •
+                  Zone <span class="font-semibold text-cyan-300/90">${a.zone_num || 0}</span> ${a.zone_name ? `(${escapeHtml(a.zone_name)})` : ''}
+                </p>
+              </div>
+              <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusCls}">
+                <span class="h-1.5 w-1.5 rounded-full ${statusDot}"></span>
+                ${online ? 'Online' : 'Cũ'}
+              </span>
+            </div>
+
+            <!-- Core Stats -->
+            <div class="mt-3.5 grid grid-cols-2 gap-2.5">
+              <div class="rounded-xl border border-borderCrisp/80 bg-bgBase/70 px-3 py-2">
+                <div class="text-[10px] uppercase tracking-wider text-slate-500">Kim Cương</div>
+                <div class="mt-0.5 font-mono text-sm font-bold text-cyan-300">${fmtNum(a.gems)}</div>
+                <div class="text-[10px] text-emerald-400 font-mono">+${fmtNum(a.gem_per_min)}/p</div>
+              </div>
+              <div class="rounded-xl border border-borderCrisp/80 bg-bgBase/70 px-3 py-2">
+                <div class="text-[10px] uppercase tracking-wider text-slate-500">Tổng RAP</div>
+                <div class="mt-0.5 font-mono text-sm font-bold text-white">${fmtNum(a.rap)}</div>
+                <div class="text-[10px] text-amber-300 font-mono">🥚 ${fmtNum(a.egg_per_min)}/p</div>
+              </div>
+            </div>
+
+            <!-- Pet Counts -->
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderCrisp/60 bg-slate-900/40 px-3 py-2 text-xs">
+              <div class="flex items-center gap-3 font-mono font-semibold">
+                <span class="text-cyan-300" title="Huge RAP: ${fmtFull(a.huge_rap)}">H: ${a.huge || 0}</span>
+                <span class="text-purple-300" title="Titanic RAP: ${fmtFull(a.titanic_rap)}">T: ${a.titanic || 0}</span>
+                <span class="text-amber-300">G: ${a.gargantuan || 0}</span>
+              </div>
+              <span class="text-[11px] text-slate-400">Eq: <span class="font-mono text-slate-200">${a.equipped || 0}/${a.max_equipped || 0}</span></span>
+            </div>
+
+            <!-- Breakdowns -->
+            <div class="mt-2.5 space-y-1.5">
+              ${renderBreakdownBadges(a.huge_breakdown, 'Huge')}
+              ${renderBreakdownBadges(a.titanic_breakdown, 'Titanic')}
+            </div>
+
+            <!-- Footer -->
+            <div class="mt-3.5 flex items-center justify-between border-t border-borderCrisp/70 pt-2.5 text-[11px]">
+              <span class="text-slate-500">${timeAgo(a.ts)}</span>
+              <div class="flex items-center gap-2">
+                ${lbCount > 0 ? `<span class="rounded border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-300">${lbCount} BXH</span>` : ''}
+                <span class="font-semibold text-cyan-400 group-hover:underline">Xem chi tiết →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render Table Rows
+      tableBody.innerHTML = list.map((a) => {
+        const online = isOnline(a.ts);
+        return `
+          <tr data-user="${escapeHtml(a.username)}" class="account-card cursor-pointer transition hover:bg-bgCardHover">
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <span class="h-2 w-2 rounded-full ${online ? 'bg-emerald-400 dot-pulse' : 'bg-slate-600'}"></span>
+                <div>
+                  <div class="font-bold text-white">${escapeHtml(a.username)}</div>
+                  <div class="text-[10px] text-slate-500">${timeAgo(a.ts)}</div>
+                </div>
+              </div>
+            </td>
+            <td class="px-4 py-3 text-slate-300">
+              R${a.rank || 0} • RB${a.rebirth || 0}<br />
+              <span class="text-[10px] text-cyan-400">Zone ${a.zone_num || 0}</span>
+            </td>
+            <td class="px-4 py-3 font-mono font-bold text-cyan-300">${fmtNum(a.gems)}</td>
+            <td class="px-4 py-3 font-mono">
+              <div class="text-emerald-400">+${fmtNum(a.gem_per_min)}/p</div>
+              <div class="text-[10px] text-amber-300">🥚 ${fmtNum(a.egg_per_min)}/p</div>
+            </td>
+            <td class="px-4 py-3 font-mono font-bold text-white">${fmtNum(a.rap)}</td>
+            <td class="px-4 py-3 font-mono">
+              <span class="text-cyan-300">${a.huge || 0}</span> /
+              <span class="text-purple-300">${a.titanic || 0}</span> /
+              <span class="text-amber-300">${a.gargantuan || 0}</span>
+            </td>
+            <td class="px-4 py-3 font-mono text-slate-300">${a.equipped || 0}/${a.max_equipped || 0}</td>
+            <td class="px-4 py-3 text-right">
+              <button class="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20">Chi tiết</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.account-card').forEach((el) => {
+        el.addEventListener('click', () => openDetailModal(el.getAttribute('data-user')));
+      });
+
+      document.getElementById('lastSyncText').textContent = `Cập nhật: ${new Date().toLocaleTimeString('vi-VN')}`;
+    }
+
+    // ==================== DETAIL MODAL LOGIC ====================
+    function getSelectedAccount() {
+      return state.accounts.find((a) => a.username === state.selectedUsername) || null;
+    }
+
+    function openDetailModal(username) {
+      state.selectedUsername = username;
+      const acct = getSelectedAccount();
+      if (!acct) return;
+
+      const online = isOnline(acct.ts);
+      document.getElementById('detailUsername').textContent = acct.username;
+      const badge = document.getElementById('detailStatusBadge');
+      badge.className = online
+        ? 'inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300'
+        : 'inline-flex items-center gap-1 rounded-full border border-slate-600/50 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-400';
+      badge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full ${online ? 'bg-emerald-400 dot-pulse' : 'bg-slate-500'}"></span> ${online ? 'Online' : 'Cũ'} • ${timeAgo(acct.ts)}`;
+
+      document.getElementById('detailMetaLine').textContent =
+        `Rank ${acct.rank || 0} • Rebirth ${acct.rebirth || 0} • Zone ${acct.zone_num || 0} ${acct.zone_name || ''} • Equipped ${acct.equipped || 0}/${acct.max_equipped || 0} • Gems: ${fmtNum(acct.gems)} • RAP: ${fmtNum(acct.rap)}`;
+
+      document.getElementById('detailModal').classList.remove('hidden');
+      document.getElementById('detailModal').classList.add('flex');
+      switchDetailTab(state.activeDetailTab || 'leaderboards');
+    }
+
+    function switchDetailTab(tabName) {
+      state.activeDetailTab = tabName;
+      document.querySelectorAll('.detail-tab').forEach((btn) => {
+        const isActive = btn.getAttribute('data-tab') === tabName;
+        btn.className = isActive
+          ? 'detail-tab rounded-lg bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-300 border border-cyan-500/35 transition'
+          : 'detail-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold text-slate-400 border border-transparent hover:text-slate-200 transition';
+      });
+
+      document.getElementById('tabLeaderboards').classList.toggle('hidden', tabName !== 'leaderboards');
+      document.getElementById('tabPets').classList.toggle('hidden', tabName !== 'pets');
+      document.getElementById('tabInventory').classList.toggle('hidden', tabName !== 'inventory');
+
+      if (tabName === 'leaderboards') renderLeaderboardsTab();
+      if (tabName === 'pets') renderPetsTab();
+      if (tabName === 'inventory') renderInventoryTab();
+    }
+
+    function renderLeaderboardsTab() {
+      const acct = getSelectedAccount();
+      const container = document.getElementById('tabLeaderboards');
+      if (!acct) return;
+
+      const lbs = acct.leaderboards || {};
+      const contests = acct.leaderboard_contests || {};
+      const allIds = Array.from(new Set([...Object.keys(lbs), ...Object.keys(contests)]));
+
+      if (allIds.length === 0) {
+        container.innerHTML = `<div class="rounded-xl border border-dashed border-borderCrisp py-10 text-center text-xs text-slate-500">Không có dữ liệu bảng xếp hạng cho tài khoản này.</div>`;
+        return;
+      }
+
+      container.innerHTML = `<div class="grid grid-cols-1 gap-3 md:grid-cols-2">` + allIds.map((bid) => {
+        const entry = lbs[bid] || {};
+        const contest = contests[bid] || {};
+        const rankText = entry.rank > 0 ? `#${fmtFull(entry.rank)}` : (entry.est_rank > 0 ? `~#${fmtFull(entry.est_rank)} (Est)` : 'Unranked');
+        const rewards = Array.isArray(contest.rewards) ? contest.rewards : [];
+
+        return `
+          <div class="rounded-xl border border-blue-500/25 bg-bgBase/80 p-4 glow-blue">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-bold text-blue-300">${escapeHtml(bid)}</h4>
+                ${contest.end_ts ? `<p class="mt-0.5 text-[11px] text-slate-400">Kết thúc sau: <span class="lb-countdown font-mono font-semibold text-amber-300" data-end="${contest.end_ts}">${fmtCountdown(contest.end_ts)}</span></p>` : ''}
+              </div>
+              <span class="rounded-lg border border-blue-500/35 bg-blue-500/15 px-2.5 py-1 font-mono text-xs font-bold text-white">${rankText}</span>
+            </div>
+
+            <div class="mt-3 flex items-center justify-between rounded-lg border border-borderCrisp/70 bg-slate-900/60 px-3 py-2 text-xs">
+              <span class="text-slate-400">Điểm số (Score)</span>
+              <span class="font-mono font-bold text-cyan-300">${fmtFull(entry.score || 0)}</span>
+            </div>
+
+            ${rewards.length > 0 ? `
+              <div class="mt-3">
+                <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Phần thưởng sự kiện</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${rewards.map((r) => {
+                    const ptLabel = r.pt === 2 ? 'RB ' : (r.pt === 1 ? 'Gold ' : '');
+                    const shLabel = r.sh ? 'Shiny ' : '';
+                    return `<span class="rounded border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[11px] font-medium text-purple-200">${escapeHtml(shLabel + ptLabel + r.id)}</span>`;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function renderPetsTab() {
+      const acct = getSelectedAccount();
+      const container = document.getElementById('petsListContainer');
+      if (!acct) return;
+
+      const pets = Array.isArray(acct.pets) ? acct.pets : [];
+      const q = state.petSearch.trim().toLowerCase();
+      const filtered = pets.filter((p) => {
+        if (state.petCategory !== 'ALL' && p.category !== state.petCategory) return false;
+        if (q && !String(p.name || p.id).toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-full rounded-xl border border-dashed border-borderCrisp py-10 text-center text-xs text-slate-500">Không tìm thấy pet phù hợp.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((p) => {
+        const ptBadge = p.pt === 2
+          ? `<span class="badge-rb rounded px-1.5 py-0.5 text-[10px] font-bold">Rainbow</span>`
+          : (p.pt === 1 ? `<span class="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">Gold</span>` : '');
+        const shBadge = p.sh
+          ? `<span class="rounded border border-cyan-400/40 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200">Shiny</span>`
+          : '';
+        const catColor = p.category === 'Gargantuan' ? 'text-amber-300' : (p.category === 'Titanic' ? 'text-purple-300' : (p.category === 'Huge' ? 'text-cyan-300' : 'text-slate-400'));
+
+        return `
+          <div class="rounded-xl border border-borderCrisp bg-bgBase/80 p-3 transition hover:border-cyan-500/40">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="truncate text-xs font-bold text-white">${escapeHtml(p.name || p.id)}</div>
+                <div class="mt-0.5 text-[10px] font-semibold ${catColor}">${escapeHtml(p.category || 'Pet')}</div>
+              </div>
+              <span class="shrink-0 rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs font-bold text-slate-200">x${fmtFull(p.count || 1)}</span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-1">${ptBadge}${shBadge}</div>
+            <div class="mt-2 flex items-center justify-between border-t border-borderCrisp/60 pt-2 font-mono text-[11px]">
+              <span class="text-slate-400">RAP: <span class="text-slate-200">${fmtNum(p.rap || 0)}</span></span>
+              <span class="font-bold text-cyan-300">${fmtNum(p.total_rap || (p.rap || 0) * (p.count || 1))}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderInventoryTab() {
+      const acct = getSelectedAccount();
+      const tbody = document.getElementById('invTableBody');
+      if (!acct) return;
+
+      const inv = acct.inventory || {};
+      const list = Array.isArray(inv[state.invSubTab]) ? inv[state.invSubTab] : [];
+      const q = state.invSearch.trim().toLowerCase();
+      const filtered = list.filter((it) => !q || String(it.name || it.id).toLowerCase().includes(q));
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-xs text-slate-500">Không có vật phẩm nào trong mục này.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((it) => `
+        <tr class="hover:bg-slate-900/50">
+          <td class="px-3.5 py-2.5 font-semibold text-white">${escapeHtml(it.name || it.id)}</td>
+          <td class="px-3.5 py-2.5 text-slate-400">${escapeHtml(it.cls || state.invSubTab)}</td>
+          <td class="px-3.5 py-2.5 text-center font-mono text-amber-300">${it.tn ? `T${it.tn}` : '—'}</td>
+          <td class="px-3.5 py-2.5 text-right font-mono text-slate-200">${fmtFull(it.count || 1)}</td>
+          <td class="px-3.5 py-2.5 text-right font-mono text-slate-400">${fmtNum(it.rap || 0)}</td>
+          <td class="px-3.5 py-2.5 text-right font-mono font-bold text-cyan-300">${fmtNum(it.total_rap || 0)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ==================== FILE IMPORT & FIREBASE SYNC ====================
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList).filter((f) => f.name.endsWith('.json') || f.type === 'application/json');
+      if (files.length === 0) {
+        showToast('Vui lòng chọn file .json hợp lệ.', 'error');
+        return;
+      }
+
+      let importedCount = 0;
+      const incomingAll = [];
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const norm = normalizeAccounts(parsed);
+          incomingAll.push(...norm);
+          importedCount += norm.length;
+        } catch (err) {
+          showToast(`Lỗi đọc file ${file.name}: JSON không hợp lệ`, 'error');
+        }
+      }
+
+      if (incomingAll.length > 0) {
+        if (state.source === 'demo') state.accounts = [];
+        mergeAccounts(incomingAll);
+        state.source = 'import';
+        localStorage.setItem(STORAGE_KEY_ACCTS, JSON.stringify(state.accounts));
+        renderAccounts();
+        showToast(`Đã nhập thành công ${importedCount} tài khoản từ ${files.length} file!`, 'success');
+        document.getElementById('importModal').classList.add('hidden');
+        document.getElementById('importModal').classList.remove('flex');
+      }
+    }
+
+    async function syncFromFirebase(silent = false) {
+      const { url, path } = state.fbConfig;
+      if (!url) return;
+      const cleanUrl = url.replace(/\/+$/, '');
+      const cleanPath = (path || '/ps99_stats').startsWith('/') ? (path || '/ps99_stats') : '/' + path;
+      const endpoint = `${cleanUrl}${cleanPath}.json`;
+
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data) {
+          if (!silent) showToast('Firebase trả về dữ liệu trống (null).', 'info');
+          return;
+        }
+        const norm = normalizeAccounts(data);
+        if (norm.length === 0) {
+          if (!silent) showToast('Không tìm thấy tài khoản hợp lệ trong path Firebase.', 'error');
+          return;
+        }
+        state.accounts = norm;
+        state.source = 'firebase';
+        renderAccounts();
+        if (!silent) showToast(`Đã đồng bộ ${norm.length} tài khoản từ Firebase!`, 'success');
+      } catch (err) {
+        if (!silent) showToast(`Lỗi kết nối Firebase: ${err.message}`, 'error');
+      }
+    }
+
+    function startFirebaseTimer() {
+      if (state.fbTimer) {
+        clearInterval(state.fbTimer);
+        state.fbTimer = null;
+      }
+      const sec = Number(state.fbConfig.interval) || 0;
+      if (state.fbConfig.url && sec > 0) {
+        state.fbTimer = setInterval(() => syncFromFirebase(true), sec * 1000);
+      }
+    }
+
+    // ==================== EVENT LISTENERS ====================
+    function initEvents() {
+      // Number format toggle
+      document.getElementById('btnNumberFormat').addEventListener('click', () => {
+        state.shortNumbers = !state.shortNumbers;
+        document.getElementById('numberFormatLabel').textContent = state.shortNumbers ? 'Số: Rút gọn' : 'Số: Đầy đủ';
+        renderAccounts();
+        if (!document.getElementById('detailModal').classList.contains('hidden')) {
+          switchDetailTab(state.activeDetailTab);
+        }
+      });
+
+      // Search & Sort
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderAccounts();
+      });
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderAccounts();
+      });
+
+      // View Toggle
+      document.getElementById('btnViewGrid').addEventListener('click', () => {
+        state.viewMode = 'grid';
+        document.getElementById('btnViewGrid').className = 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300';
+        document.getElementById('btnViewTable').className = 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200';
+        renderAccounts();
+      });
+      document.getElementById('btnViewTable').addEventListener('click', () => {
+        state.viewMode = 'table';
+        document.getElementById('btnViewTable').className = 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition bg-cyan-500/20 text-cyan-300';
+        document.getElementById('btnViewGrid').className = 'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition text-slate-400 hover:text-slate-200';
+        renderAccounts();
+      });
+
+      // Export & Clear
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        if (state.accounts.length === 0) return showToast('Không có dữ liệu để xuất.', 'error');
+        const blob = new Blob([JSON.stringify(state.accounts, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ps99_telemetry_merged_${Date.now()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã xuất file JSON gộp thành công!', 'success');
+      });
+
+      document.getElementById('btnClearData').addEventListener('click', () => {
+        state.accounts = [];
+        state.source = 'import';
+        localStorage.removeItem(STORAGE_KEY_ACCTS);
+        renderAccounts();
+        showToast('Đã xóa toàn bộ dữ liệu trên bảng.', 'info');
+      });
+
+      // Empty state buttons
+      document.getElementById('btnLoadDemoEmpty').addEventListener('click', () => {
+        state.accounts = buildDemoData();
+        state.source = 'demo';
+        renderAccounts();
+        showToast('Đã tải dữ liệu Demo.', 'success');
+      });
+      document.getElementById('btnImportEmpty').addEventListener('click', () => {
+        document.getElementById('importModal').classList.remove('hidden');
+        document.getElementById('importModal').classList.add('flex');
+      });
+
+      // Detail Modal
+      document.getElementById('btnCloseDetail').addEventListener('click', () => {
+        document.getElementById('detailModal').classList.add('hidden');
+        document.getElementById('detailModal').classList.remove('flex');
+      });
+      document.getElementById('detailModal').addEventListener('click', (e) => {
+        if (e.target.id === 'detailModal') {
+          e.currentTarget.classList.add('hidden');
+          e.currentTarget.classList.remove('flex');
+        }
+      });
+      document.querySelectorAll('.detail-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchDetailTab(btn.getAttribute('data-tab')));
+      });
+
+      // Pets Filters
+      document.querySelectorAll('.pet-cat-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.petCategory = btn.getAttribute('data-cat');
+          document.querySelectorAll('.pet-cat-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'pet-cat-btn rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-300'
+              : 'pet-cat-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400';
+          });
+          renderPetsTab();
+        });
+      });
+      document.getElementById('petSearchInput').addEventListener('input', (e) => {
+        state.petSearch = e.target.value;
+        renderPetsTab();
+      });
+
+      // Inventory Sub-tabs
+      document.querySelectorAll('.inv-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.invSubTab = btn.getAttribute('data-inv');
+          document.querySelectorAll('.inv-tab-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'inv-tab-btn rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-300'
+              : 'inv-tab-btn rounded-lg border border-borderCrisp bg-bgBase px-2.5 py-1 text-[11px] font-semibold text-slate-400';
+          });
+          renderInventoryTab();
+        });
+      });
+      document.getElementById('invSearchInput').addEventListener('input', (e) => {
+        state.invSearch = e.target.value;
+        renderInventoryTab();
+      });
+
+      // Import Modal
+      document.getElementById('btnOpenImport').addEventListener('click', () => {
+        document.getElementById('importModal').classList.remove('hidden');
+        document.getElementById('importModal').classList.add('flex');
+      });
+      document.getElementById('btnCloseImport').addEventListener('click', () => {
+        document.getElementById('importModal').classList.add('hidden');
+        document.getElementById('importModal').classList.remove('flex');
+      });
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) handleFiles(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('btnPasteDemo').addEventListener('click', () => {
+        state.accounts = buildDemoData();
+        state.source = 'demo';
+        renderAccounts();
+        document.getElementById('importModal').classList.add('hidden');
+        document.getElementById('importModal').classList.remove('flex');
+        showToast('Đã khôi phục dữ liệu Demo.', 'info');
+      });
+      document.getElementById('btnSubmitRawJson').addEventListener('click', () => {
+        const raw = document.getElementById('rawJsonTextarea').value.trim();
+        if (!raw) return showToast('Vui lòng dán nội dung JSON trước khi nạp.', 'error');
+        try {
+          const parsed = JSON.parse(raw);
+          const norm = normalizeAccounts(parsed);
+          if (norm.length === 0) return showToast('JSON không chứa trường "username" hợp lệ.', 'error');
+          if (state.source === 'demo') state.accounts = [];
+          mergeAccounts(norm);
+          state.source = 'import';
+          localStorage.setItem(STORAGE_KEY_ACCTS, JSON.stringify(state.accounts));
+          renderAccounts();
+          document.getElementById('rawJsonTextarea').value = '';
+          document.getElementById('importModal').classList.add('hidden');
+          document.getElementById('importModal').classList.remove('flex');
+          showToast(`Đã nạp thành công ${norm.length} tài khoản!`, 'success');
+        } catch (err) {
+          showToast('Cú pháp JSON không hợp lệ!', 'error');
+        }
+      });
+
+      // Firebase Modal
+      document.getElementById('btnOpenFirebase').addEventListener('click', () => {
+        document.getElementById('fbUrlInput').value = state.fbConfig.url || '';
+        document.getElementById('fbPathInput').value = state.fbConfig.path || '/ps99_stats';
+        document.getElementById('fbIntervalSelect').value = String(state.fbConfig.interval ?? 30);
+        document.getElementById('firebaseModal').classList.remove('hidden');
+        document.getElementById('firebaseModal').classList.add('flex');
+      });
+      document.getElementById('btnCloseFirebase').addEventListener('click', () => {
+        document.getElementById('firebaseModal').classList.add('hidden');
+        document.getElementById('firebaseModal').classList.remove('flex');
+      });
+      document.getElementById('btnSyncNowFirebase').addEventListener('click', async () => {
+        const url = document.getElementById('fbUrlInput').value.trim();
+        const path = document.getElementById('fbPathInput').value.trim() || '/ps99_stats';
+        const interval = Number(document.getElementById('fbIntervalSelect').value) || 0;
+        if (!url) return showToast('Vui lòng nhập Firebase Database URL.', 'error');
+
+        state.fbConfig = { url, path, interval };
+        localStorage.setItem(STORAGE_KEY_FB, JSON.stringify(state.fbConfig));
+        startFirebaseTimer();
+        document.getElementById('firebaseModal').classList.add('hidden');
+        document.getElementById('firebaseModal').classList.remove('flex');
+        await syncFromFirebase(false);
+      });
+      document.getElementById('btnDisconnectFirebase').addEventListener('click', () => {
+        state.fbConfig = { url: '', path: '/ps99_stats', interval: 30 };
+        localStorage.removeItem(STORAGE_KEY_FB);
+        startFirebaseTimer();
+        document.getElementById('firebaseModal').classList.add('hidden');
+        document.getElementById('firebaseModal').classList.remove('flex');
+        showToast('Đã ngắt kết nối Firebase Sync.', 'info');
+      });
+
+      // Global Drag & Drop
+      const overlay = document.getElementById('globalDropOverlay');
+      let dragCounter = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      });
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          overlay.classList.add('hidden');
+          overlay.classList.remove('flex');
+        }
+      });
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    // ==================== BOOTSTRAP ====================
+    function init() {
+      initEvents();
+
+      // Load saved Firebase config if present
+      try {
+        const savedFb = JSON.parse(localStorage.getItem(STORAGE_KEY_FB) || 'null');
+        if (savedFb && savedFb.url) {
+          state.fbConfig = savedFb;
+          startFirebaseTimer();
+          syncFromFirebase(true);
+        }
+      } catch {}
+
+      // Load saved imported accounts or fallback to Demo Mode
+      try {
+        const savedAccts = JSON.parse(localStorage.getItem(STORAGE_KEY_ACCTS) || 'null');
+        if (Array.isArray(savedAccts) && savedAccts.length > 0) {
+          state.accounts = savedAccts;
+          state.source = 'import';
+        } else {
+          state.accounts = buildDemoData();
+          state.source = 'demo';
+        }
+      } catch {
+        state.accounts = buildDemoData();
+        state.source = 'demo';
+      }
+
+      renderAccounts();
+
+      // Live countdown ticker for leaderboard contests
+      state.countdownTimer = setInterval(() => {
+        document.querySelectorAll('.lb-countdown').forEach((el) => {
+          el.textContent = fmtCountdown(el.getAttribute('data-end'));
+        });
+      }, 1000);
+    }
+
+    init();
+  </script>
+</body>
+</html>
