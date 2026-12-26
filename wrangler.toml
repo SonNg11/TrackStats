@@ -10,3 +10,5 @@ binding = "ASSETS"
 binding = "STATS_DB"
 database_name = "ps99-stats-db"
 database_id = "150fdef5-48b8-4468-9a8c-135da83e8c8a"
+[vars]
+TRACKSTATS_KEY = "SonNg_20112007"
