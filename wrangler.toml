@@ -1,0 +1,11 @@
+name = "trackstats"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "STATS_KV"
+id = "a1f7b73226c540bd81c2d9dbc51977ea"
