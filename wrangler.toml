@@ -6,6 +6,7 @@ compatibility_date = "2026-12-01"
 directory = "./public"
 binding = "ASSETS"
 
-[[kv_namespaces]]
-binding = "STATS_KV"
-id = "a1f7b73226c540bd81c2d9dbc51977ea"
+[[d1_databases]]
+binding = "STATS_DB"
+database_name = "ps99-stats-db"
+database_id = "150fdef5-48b8-4468-9a8c-135da83e8c8a"
