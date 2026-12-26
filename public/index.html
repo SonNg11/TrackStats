@@ -1671,6 +1671,33 @@
   if (saved) pullStats();
   setInterval(pullStats, POLL_MS);
 })();
+  // Hàm xóa 1 tài khoản khỏi Cloudflare D1 + cập nhật giao diện
+async function deleteAccountOnServer(userId, username) {
+  const ok = confirm(`Bạn có chắc muốn xóa acc "${username || userId}" khỏi Dashboard & D1?`);
+  if (!ok) return;
+
+  try {
+    const key = "SonNg_20112007";
+    const res = await fetch(`/api/stats?id=${encodeURIComponent(userId)}&key=${encodeURIComponent(key)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+
+    if (!data.ok) {
+      alert("Xóa thất bại: " + (data.error || "Unknown error"));
+      return;
+    }
+
+    // Gửi tín hiệu để dashboard tải lại danh sách ngay lập tức
+    if (typeof fetchLiveStats === "function") {
+      await fetchLiveStats();
+    } else if (typeof window.location !== "undefined") {
+      window.location.reload();
+    }
+  } catch (err) {
+    alert("Lỗi kết nối khi xóa: " + err.message);
+  }
+}
 </script>
 </body>
 </html>
