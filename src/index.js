@@ -7,14 +7,12 @@ export default {
       "Access-Control-Allow-Headers": "Content-Type, x-trackstats-key",
     };
 
-    // Xử lý preflight CORS
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
     const expectedKey = env.TRACKSTATS_KEY || "";
 
-    // Hàm kiểm tra key (nhận qua header x-trackstats-key hoặc query ?key=...)
     const isAuthorized = () => {
       if (!expectedKey) return false;
       const headerKey = request.headers.get("x-trackstats-key");
@@ -32,7 +30,7 @@ export default {
         },
       });
 
-    // 1. POST /api/ingest — Nhận dữ liệu từ Roblox Lua
+    // 1. POST /api/ingest — Ghi/cập nhật từng acc vào D1 (100k lượt ghi/ngày)
     if (url.pathname === "/api/ingest" && request.method === "POST") {
       if (!isAuthorized()) {
         return jsonRes({ ok: false, error: "Unauthorized" }, 401);
@@ -51,8 +49,15 @@ export default {
           server_ts: serverTs,
         };
 
-        // Lưu mỗi acc 1 key riêng để không bị ghi đè khi gửi đồng thời
-        await env.STATS_KV.put(`acc:${uid}`, JSON.stringify(record));
+        await env.STATS_DB.prepare(
+          `INSERT INTO accounts (user_id, data, server_ts)
+           VALUES (?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             data = excluded.data,
+             server_ts = excluded.server_ts`
+        )
+          .bind(uid, JSON.stringify(record), serverTs)
+          .run();
 
         return jsonRes({ ok: true, id: uid, server_ts: serverTs });
       } catch (err) {
@@ -60,24 +65,24 @@ export default {
       }
     }
 
-    // 2. GET /api/stats — Trả toàn bộ danh sách acc cho web dashboard
+    // 2. GET /api/stats — Đọc toàn bộ danh sách acc từ D1
     if (url.pathname === "/api/stats" && request.method === "GET") {
       if (!isAuthorized()) {
         return jsonRes({ ok: false, error: "Unauthorized" }, 401);
       }
       try {
-        const list = await env.STATS_KV.list({ prefix: "acc:" });
-        const accounts = {};
+        const { results } = await env.STATS_DB.prepare(
+          "SELECT user_id, data FROM accounts"
+        ).all();
 
-        await Promise.all(
-          list.keys.map(async (k) => {
-            const val = await env.STATS_KV.get(k.name, "json");
-            if (val) {
-              const id = k.name.slice(4); // bỏ tiền tố "acc:"
-              accounts[id] = val;
-            }
-          })
-        );
+        const accounts = {};
+        for (const row of results || []) {
+          try {
+            accounts[row.user_id] = JSON.parse(row.data);
+          } catch {
+            // Bỏ qua dòng lỗi JSON nếu có
+          }
+        }
 
         return jsonRes({
           ok: true,
@@ -89,27 +94,27 @@ export default {
       }
     }
 
-    // 3. DELETE /api/stats — Xóa 1 acc (?id=...) hoặc xóa toàn bộ nếu không truyền id
+    // 3. DELETE /api/stats — Xóa 1 acc (?id=...) hoặc xóa toàn bộ
     if (url.pathname === "/api/stats" && request.method === "DELETE") {
       if (!isAuthorized()) {
         return jsonRes({ ok: false, error: "Unauthorized" }, 401);
       }
       const targetId = url.searchParams.get("id");
       if (targetId) {
-        await env.STATS_KV.delete(`acc:${targetId}`);
+        await env.STATS_DB.prepare("DELETE FROM accounts WHERE user_id = ?")
+          .bind(targetId)
+          .run();
         return jsonRes({ ok: true, deleted: targetId });
       }
-      const list = await env.STATS_KV.list({ prefix: "acc:" });
-      await Promise.all(list.keys.map((k) => env.STATS_KV.delete(k.name)));
-      return jsonRes({ ok: true, deleted_all: list.keys.length });
+      await env.STATS_DB.prepare("DELETE FROM accounts").run();
+      return jsonRes({ ok: true, deleted_all: true });
     }
 
-    // Các route còn lại: trả file tĩnh từ thư mục public/ (nếu có cấu hình ASSETS)
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
 
-    return new Response("PS99 TrackStats Worker is running.", {
+    return new Response("PS99 TrackStats Worker (D1) is running.", {
       status: 200,
       headers: corsHeaders,
     });
